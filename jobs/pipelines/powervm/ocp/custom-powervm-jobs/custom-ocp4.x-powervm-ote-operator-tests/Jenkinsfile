@@ -206,9 +206,36 @@ pipeline {
                     // Playbook-based operators run ocp4-playbooks-extras from the agent
                     cloneRepo(env.PLAYBOOKS_REPO, "ocp4-playbooks-extras", "*/${env.PLAYBOOKS_BRANCH}")
                     // 0 = passed, 2 = tests failed (UNSTABLE), other = automation failed (FAILURE). The cluster is kept either way.
-                    def rc = sh(returnStatus: true, script: '''
-                        cd ${WORKSPACE} && chmod +x ./scripts/operator/ote/run-operator-tests.sh && ./scripts/operator/ote/run-operator-tests.sh
-                    ''')
+                    def rc
+                    if (env.OPERATOR_NAME == 'clo') {
+                        withCredentials([
+                            usernamePassword(
+                                credentialsId: 'clo-cloudwatch',
+                                usernameVariable: 'LOGGING_CW_ACCESS_KEY_ID',
+                                passwordVariable: 'LOGGING_CW_SECRET_ACCESS_KEY'
+                            ),
+                            usernamePassword(
+                                credentialsId: 'clo-loki-s3',
+                                usernameVariable: 'LOGGING_LOKI_ACCESS_KEY_ID',
+                                passwordVariable: 'LOGGING_LOKI_ACCESS_KEY_SECRET'
+                            ),
+                            usernamePassword(
+                                credentialsId: 'clo-stage-registry',
+                                usernameVariable: 'LOGGING_STAGE_REGISTRY_USER',
+                                passwordVariable: 'LOGGING_STAGE_REGISTRY_TOKEN'
+                            ),
+                            string(credentialsId: 'clo-art-images-auth', variable: 'LOGGING_ART_IMAGES_AUTH'),
+                            string(credentialsId: 'clo-gcp-sa', variable: 'GCP_SERVICE_ACCOUNT_JSON')
+                        ]) {
+                            rc = sh(returnStatus: true, script: '''
+                                cd ${WORKSPACE} && chmod +x ./scripts/operator/ote/run-operator-tests.sh && ./scripts/operator/ote/run-operator-tests.sh
+                            ''')
+                        }
+                    } else {
+                        rc = sh(returnStatus: true, script: '''
+                            cd ${WORKSPACE} && chmod +x ./scripts/operator/ote/run-operator-tests.sh && ./scripts/operator/ote/run-operator-tests.sh
+                        ''')
+                    }
                     if (rc == 2) {
                         echo 'Operator tests failed, see the Test Result tab / archived results'
                         env.FAILED_STAGE = env.STAGE_NAME
